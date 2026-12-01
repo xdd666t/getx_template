@@ -1,3 +1,11 @@
+## 3.6.0-route.2
+
+- Generate `static const` inside named classes and qualify route references with the class name; retain top-level `const` behavior.
+- Generate direct page and Binding imports without `as` aliases.
+- Reject detectable name conflicts before writing; inspect readable local imports and re-exports.
+- Ignore comments and strings during scope detection; reject unsupported constant-marker scopes.
+- Preserve menu ActionUpdateThread compatibility and transactional file generation.
+
 # 3.6.0
 - Upgrade the Gradle and Kotlin toolchain for JDK 25 builds
 - Migrate to IntelliJ Platform Gradle Plugin 2.x and IntelliJ IDEA 2023.3

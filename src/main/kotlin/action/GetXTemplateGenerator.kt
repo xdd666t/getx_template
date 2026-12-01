@@ -8,6 +8,7 @@ import java.nio.charset.StandardCharsets
 data class GeneratedFile(
     val relativePath: String,
     val content: String,
+    val dartClassName: String? = null,
 )
 
 class GetXTemplateGenerator(
@@ -124,6 +125,11 @@ class GetXTemplateGenerator(
         files += GeneratedFile(
             relativePath = "$folderPrefix$outputFileName",
             content = render(inputFileName, moduleName, namePrefix, options),
+            dartClassName = when {
+                inputFileName.endsWith("view.dart") -> "$moduleName${options.module.viewName}"
+                inputFileName.startsWith("binding_") -> "${moduleName}Binding"
+                else -> null
+            },
         )
     }
 
