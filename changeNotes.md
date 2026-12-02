@@ -1,3 +1,9 @@
+# 3.6.1
+- Optionally register a named route when creating a Page, including projects that use GetX import aliases and route constants in parts.
+- Catch duplicate route values, misplaced route markers, and conflicting generated names before writing files.
+- Wrap complete Dart widget expressions and preserve const constructors.
+- Refresh live templates for null-safe Dart, reactive values, and JSON API clients.
+
 # 3.6.0
 - Upgrade the Gradle and Kotlin toolchain for JDK 25 builds
 - Migrate to IntelliJ Platform Gradle Plugin 2.x and IntelliJ IDEA 2023.3

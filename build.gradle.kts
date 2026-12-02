@@ -2,7 +2,6 @@ import org.jetbrains.changelog.markdownToHTML
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile
 import org.jetbrains.intellij.platform.gradle.IntelliJPlatformType
-import org.jetbrains.intellij.platform.gradle.TestFrameworkType
 
 plugins {
   id("java")
@@ -12,7 +11,7 @@ plugins {
 }
 
 group = "com.xdd"
-version = "3.6.0"
+version = "3.6.1"
 
 repositories {
   mavenCentral()
@@ -24,7 +23,6 @@ repositories {
 dependencies {
   intellijPlatform {
     intellijIdeaCommunity("2023.3.8")
-    testFramework(TestFrameworkType.Platform)
   }
 
   testImplementation(kotlin("test"))
@@ -85,12 +83,12 @@ tasks {
   }
 
   signPlugin {
-    certificateChain.set(System.getenv("CERTIFICATE_CHAIN"))
-    privateKey.set(System.getenv("PRIVATE_KEY"))
-    password.set(System.getenv("PRIVATE_KEY_PASSWORD"))
+    certificateChain.set(providers.environmentVariable("CERTIFICATE_CHAIN"))
+    privateKey.set(providers.environmentVariable("PRIVATE_KEY"))
+    password.set(providers.environmentVariable("PRIVATE_KEY_PASSWORD"))
   }
 
   publishPlugin {
-    token.set(System.getenv("PUBLISH_TOKEN"))
+    token.set(providers.environmentVariable("PUBLISH_TOKEN"))
   }
 }

@@ -110,6 +110,12 @@ class GetXTemplateGenerator(
             )
         }
 
+
+        val duplicatePaths = files.groupingBy { it.relativePath }.eachCount()
+            .filterValues { it > 1 }.keys
+        require(duplicatePaths.isEmpty()) {
+            "Change the module suffixes to give each file a distinct name: " + duplicatePaths.joinToString()
+        }
         return files
     }
 
@@ -254,6 +260,16 @@ class GetXTemplateGenerator(
             throw IllegalArgumentException(
                 "Configured ${invalidName.first} must be a Dart identifier starting with a letter.",
             )
+        }
+
+        val classSuffixes = buildList {
+            add(options.module.viewName)
+            add(options.module.logicName)
+            if (options.mode == GenerationMode.DEFAULT) add(options.module.stateName)
+            if (options.function.addBinding) add("Binding")
+        }
+        require(classSuffixes.distinct().size == classSuffixes.size) {
+            "Use different names for the generated Dart classes."
         }
     }
 }

@@ -77,33 +77,17 @@ abstract class WrapWithAction(private val snippetType: SnippetType) :
     private fun updateCarets(editor: Editor, offsetStart: Int, replacement: String) {
         val caretModel = editor.caretModel
         caretModel.removeSecondaryCarets()
-
-        val key = Snippets.getSnippetKey()
-        val keyOffset = replacement.indexOf(key)
+        val caret = caretModel.primaryCaret
+        val keyOffset = when (snippetType) {
+            SnippetType.Obx, SnippetType.Observer -> -1
+            else -> replacement.indexOf(Snippets.getSnippetKey())
+        }
         if (keyOffset < 0) {
-            caretModel.primaryCaret.moveToOffset(offsetStart + replacement.length)
-            return
-        }
-
-        val initialCaret = caretModel.primaryCaret
-        val snippetCaret = caretModel.addCaret(
-            editor.offsetToVisualPosition(offsetStart + keyOffset),
-        )
-        if (snippetCaret == null) {
-            initialCaret.moveToOffset(offsetStart + keyOffset)
-            initialCaret.setSelection(
-                offsetStart + keyOffset,
-                offsetStart + keyOffset + Snippets.PREFIX_SELECTION.length,
-            )
-            return
-        }
-
-        snippetCaret.setSelection(
-            offsetStart + keyOffset,
-            offsetStart + keyOffset + Snippets.PREFIX_SELECTION.length,
-        )
-        if (initialCaret !== snippetCaret && !initialCaret.hasSelection()) {
-            caretModel.removeCaret(initialCaret)
+            caret.moveToOffset(offsetStart + replacement.length)
+        } else {
+            val start = offsetStart + keyOffset
+            caret.moveToOffset(start)
+            caret.setSelection(start, start + Snippets.PREFIX_SELECTION.length)
         }
     }
 

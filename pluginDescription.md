@@ -1,8 +1,8 @@
 # getx_template
 
-**Used to generate the template code of GetX framework**
+Generate Flutter pages, controllers, bindings, and named routes for GetX.
 
-- Right-click the File: New -> GetX
+- In the project tree, choose New → GetX. Enable route registration when creating a Page to update your marked route table.
 - GitHub：[getx_template](https://github.com/CNAD666/getx_template)
 
 ### GetX Use Article

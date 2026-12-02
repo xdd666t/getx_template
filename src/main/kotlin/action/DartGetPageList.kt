@@ -19,7 +19,7 @@ internal class DartGetPageList(private val source: DartRouteSource, offset: Int)
             "Place // getx_template:pages in a top-level or class route list."
         }
         val previous = source.tokenBefore(offset)
-        require(previous == opening || tokens[previous].text == ",") {
+        require(previous == opening || tokens[previous].text == "," && !insideTypeArguments(offset)) {
             "Place // getx_template:pages after a list entry's trailing comma."
         }
         require(references.isNotEmpty()) {
@@ -100,6 +100,13 @@ internal class DartGetPageList(private val source: DartRouteSource, offset: Int)
         val boundary = direct.asSequence().drop(name + 1).firstOrNull { tokens[it].text == "," } ?: end
         return tokens.subList(value, boundary)
     }
+
+    private fun insideTypeArguments(offset: Int): Boolean =
+        source.directTokens(opening + 1, source.closing(opening))
+            .takeWhile { tokens[it].start < offset }
+            .filter { tokens[it].text == "<" }
+            .mapNotNull(::angleEndAfter)
+            .any { tokens[it].start >= offset && tokens.getOrNull(it + 1)?.text in setOf("(", "[", "{") }
 
     private fun angleStartBefore(index: Int): Int? {
         if (tokens.getOrNull(index - 1)?.text != ">") return null

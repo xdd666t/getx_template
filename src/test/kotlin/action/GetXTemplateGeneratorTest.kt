@@ -75,4 +75,28 @@ class GetXTemplateGeneratorTest {
             GetXTemplateGenerator().generate("Home", options)
         }
     }
+
+    @Test
+    fun rejectsCollidingFilesAndClassNames() {
+        val duplicateFiles = baseOptions.copy(
+            module = baseOptions.module.copy(viewFileName = "Logic"),
+        )
+        assertFailsWith<IllegalArgumentException> {
+            GetXTemplateGenerator().generate("Home", duplicateFiles)
+        }
+        val duplicateBindingClass = baseOptions.copy(
+            module = baseOptions.module.copy(viewName = "Binding"),
+            function = baseOptions.function.copy(addBinding = true),
+        )
+        assertFailsWith<IllegalArgumentException> {
+            GetXTemplateGenerator().generate("Home", duplicateBindingClass)
+        }
+        val duplicateState = baseOptions.copy(
+            module = baseOptions.module.copy(viewName = "State"),
+        )
+        assertFailsWith<IllegalArgumentException> {
+            GetXTemplateGenerator().generate("Home", duplicateState)
+        }
+        assertEquals(2, GetXTemplateGenerator().generate("Home", duplicateState.copy(mode = GenerationMode.EASY)).size)
+    }
 }

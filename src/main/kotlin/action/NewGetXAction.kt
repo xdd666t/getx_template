@@ -92,7 +92,13 @@ class NewGetXAction : AnAction() {
 
         val routeEdit = try {
             if (options.templateKind == TemplateKind.PAGE && view.registerRouteBox.isSelected) {
-                prepareRouteEdit(targetDirectory, moduleName, view, generatedFiles)
+                prepareRouteEdit(
+                    targetDirectory,
+                    moduleName,
+                    view.routeTableField.text,
+                    view.routePathField.text,
+                    generatedFiles,
+                )
             } else {
                 null
             }
@@ -177,14 +183,15 @@ class NewGetXAction : AnAction() {
     private fun prepareRouteEdit(
         targetDirectory: VirtualFile,
         moduleName: String,
-        view: NewGetXView,
+        routeTableInput: String,
+        routePathInput: String,
         generatedFiles: List<GeneratedFile>,
     ): RouteEdit {
         val packageRoot = generateSequence(targetDirectory) { it.parent }
             .firstOrNull { it.findChild("pubspec.yaml")?.isDirectory == false }
         requireNotNull(packageRoot) { "Select a directory inside a Flutter package." }
 
-        val routeTable = view.routeTableField.text.trim().replace('\\', '/')
+        val routeTable = routeTableInput.trim().replace('\\', '/')
         require(routeTable.startsWith("lib/") && routeTable.endsWith(".dart") &&
             routeTable.split('/').none { it.isEmpty() || it == "." || it == ".." }) {
             "Enter a Dart route table path under lib/, relative to pubspec.yaml."
@@ -198,7 +205,7 @@ class NewGetXAction : AnAction() {
 
         val (page, binding) = generatedFiles.filter { it.dartClassName != null }
             .let { it.first() to it.getOrNull(1) }
-        val route = view.routePathField.text.trim().ifEmpty {
+        val route = routePathInput.trim().ifEmpty {
             "/${DartNameUtils.toSnakeCase(moduleName).replace('_', '-')}"
         }
         val before = document.text

@@ -1,11 +1,9 @@
 package live_templates
 
-import com.intellij.codeInsight.template.TemplateContextType
 import com.intellij.codeInsight.template.TemplateActionContext
+import com.intellij.codeInsight.template.TemplateContextType
 
-@Suppress("DEPRECATION")
-class GetXContext : TemplateContextType("FLUTTER", "Flutter", null) {
-    override fun isInContext(templateActionContext: TemplateActionContext): Boolean {
-        return templateActionContext.file.name.endsWith(".dart")
-    }
+class GetXContext : TemplateContextType("Flutter") {
+    override fun isInContext(templateActionContext: TemplateActionContext): Boolean =
+        templateActionContext.file.name.endsWith(".dart", ignoreCase = true)
 }

@@ -84,6 +84,11 @@ class GetXRouteRegistrationTest {
         for (source in listOf(misplaced, noComma, wrongList, constList, nestedList, table.replace(marker, ""))) {
             assertFailsWith<IllegalArgumentException>(source) { insert(source) }
         }
+        val typeArguments = table.replace(
+            "  $marker",
+            "  ...buildRoutes<String,\n  $marker\n  int>(),",
+        )
+        assertFailsWith<IllegalArgumentException> { insert(typeArguments) }
     }
 
     @Test

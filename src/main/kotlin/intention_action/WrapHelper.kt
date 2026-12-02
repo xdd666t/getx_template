@@ -1,4 +1,4 @@
-package intention_action;
+package intention_action
 
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
@@ -6,30 +6,20 @@ import com.intellij.psi.PsiFile
 object WrapHelper {
     @JvmStatic
     fun callExpressionFinder(psiElement: PsiElement): PsiElement? {
-        var current: PsiElement? = psiElement.parent
-        while (current != null && current !is PsiFile) {
-            val elementType = (current.node?.elementType?.toString()
-                ?: current.toString()).substringAfterLast(':')
-            if (elementType == "CALL_EXPRESSION" || elementType == "ARGUMENTS") {
-                return current.takeIf {
-                    psiElement.text.isNotEmpty() && it.text.startsWith(psiElement.text)
-                }
-            }
-            current = current.parent
-        }
-        return null
+        val call = generateSequence(psiElement) { it.parent }
+            .takeWhile { it !is PsiFile }
+            .firstOrNull { it.kind() in setOf("CALL_EXPRESSION", "NEW_EXPRESSION") }
+            ?: return null
+
+        // The parent constant context would still contain the generated non-const wrapper.
+        val inConstantContext = generateSequence(call.parent) { it.parent }
+            .takeWhile { it !is PsiFile }
+            .any { parent -> generateSequence(parent.firstChild) { it.nextSibling }.any { it.kind() == "const" } }
+        return call.takeUnless { inConstantContext }
     }
 
     @JvmStatic
-    fun isSelectionValid(start: Int, end: Int): Boolean {
-        if (start <= -1 || end <= -1) {
-            return false
-        }
+    fun isSelectionValid(start: Int, end: Int): Boolean = start >= 0 && end > start
 
-        if (start >= end) {
-            return false
-        }
-
-        return true
-    }
+    private fun PsiElement.kind(): String? = node?.elementType?.toString()?.substringAfterLast(':')
 }
