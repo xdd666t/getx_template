@@ -13,7 +13,7 @@ import java.awt.event.KeyListener
 import javax.swing.*
 
 
-open class NewGetXView(private val getXListener: GetXListener) {
+open class NewGetXView(routeTable: String, private val getXListener: GetXListener) {
     private val data = DataService.instance
 
     /**
@@ -26,6 +26,9 @@ open class NewGetXView(private val getXListener: GetXListener) {
     )
     lateinit var nameTextField: JTextField
     lateinit var modeGroup: ButtonGroup
+    val registerRouteBox = JCheckBox("Register named route")
+    val routePathField = JTextField(26)
+    val routeTableField = JTextField(routeTable, 26)
 
     /**
      * select Function：main Function
@@ -298,6 +301,32 @@ open class NewGetXView(private val getXListener: GetXListener) {
         padding.add(nameTextField)
         nameField.add(padding)
         container.add(nameField)
+
+        val routeOptions = JPanel(GridLayout(3, 1))
+        routeOptions.border = BorderFactory.createTitledBorder("GetX Route")
+        routeOptions.add(registerRouteBox)
+        routeOptions.add(JPanel(FlowLayout(FlowLayout.LEFT)).apply {
+            add(JLabel("Route path"))
+            add(routePathField)
+        })
+        routeOptions.add(JPanel(FlowLayout(FlowLayout.LEFT)).apply {
+            add(JLabel("Route table"))
+            add(routeTableField)
+        })
+        routePathField.toolTipText = "Leave blank to use the module name as the route path"
+        routeTableField.toolTipText = "Dart file path relative to the nearest Flutter package"
+        fun updateRouteOptions() {
+            registerRouteBox.isEnabled = templateGroup.selection?.actionCommand == GetXName.templatePage
+            val editing = registerRouteBox.isEnabled && registerRouteBox.isSelected
+            routePathField.isEnabled = editing
+            routeTableField.isEnabled = editing
+        }
+        registerRouteBox.addActionListener { updateRouteOptions() }
+        templateGroup.elements.toList().forEach { button ->
+            button.addActionListener { updateRouteOptions() }
+        }
+        updateRouteOptions()
+        container.add(routeOptions)
 
         //OK cancel button
         val cancel = JButton("Cancel")

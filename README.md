@@ -57,6 +57,40 @@ Language: English | [中文（详细讲解）](https://juejin.cn/post/7005003323
 
 - Module Name: The name of the module, please use the big camel case as much as possible; capitalize the first letter
 
+## 自动注册 GetX 命名路由
+
+创建 **Page** 时可勾选 **Register named route**，让插件同时更新项目已有的路由表。默认路由表为
+`lib/app/routes/app_pages.dart`，路径相对于最近的 `pubspec.yaml`。首次使用时添加以下三个标记。
+
+```dart
+import 'package:get/get.dart';
+// getx_template:imports
+
+class Routes {
+  // getx_template:constants
+}
+
+class AppPages {
+  static final routes = <GetPage>[
+    // getx_template:pages
+  ];
+}
+```
+
+- `imports` 放在主 Dart 文件的指令区域，位于 `library` 之后、首个 `part` 或声明之前。
+- `constants` 放在文件顶层或命名类的两个声明之间。类内生成 `static const`。
+- `pages` 放在顶层变量或类字段的 `GetPage` 列表初始化器内。已有项在标记前需要尾逗号。
+  支持显式 `GetPage` 列表类型和已有 `GetPage(...)` 元素的推断类型，保留 GetX 导入已有的前缀。
+
+在同一 Flutter 包的 `lib/` 下创建 Page。**Route path** 留空时由模块名生成，例如
+`OrderDetail` 生成 `/order-detail`，也可手填 `/orders/:orderId`。按项目版本选择 **Use GetX5**，
+需要随路由创建控制器时勾选 **Add Binding**。新增页面和 Binding 使用各自的导入前缀，可与已有同名 Dart 类型共存。
+将该列表传给 `GetMaterialApp(getPages: AppPages.routes)` 后，可用 `Get.toNamed('/orders/A123')`
+打开动态路由。
+
+重复检查覆盖目标列表直接声明的 `GetPage` 项，可识别字符串字面量与主路由表、相对 `part` 文件中的简单路径常量。
+通过列表展开、子路由以及运行时表达式注册的路径由项目本身检查。
+
 # Development
 
 - Build JDK: JDK 25

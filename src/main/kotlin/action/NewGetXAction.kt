@@ -1,11 +1,16 @@
 package action
 
+import com.intellij.openapi.actionSystem.ActionUpdateThread
 import com.intellij.openapi.actionSystem.AnAction
 import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.actionSystem.CommonDataKeys
 import com.intellij.openapi.command.WriteCommandAction
+import com.intellij.ide.util.PropertiesComponent
+import com.intellij.openapi.editor.Document
+import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.Messages
+import com.intellij.openapi.vfs.VfsUtilCore
 import com.intellij.openapi.vfs.VirtualFile
 import helper.DataService
 import helper.DartNameUtils
@@ -16,13 +21,22 @@ import helper.ModuleNameSuffix
 import helper.TemplateInfo
 import helper.TemplateKind
 import java.io.IOException
+import java.net.URI
+import java.net.URISyntaxException
 import java.nio.charset.StandardCharsets
+import java.nio.file.Path
 
 class NewGetXAction : AnAction() {
     private val data: DataService
         get() = DataService.instance
 
     private val templateGenerator = GetXTemplateGenerator()
+
+    private data class RouteEdit(val document: Document, val before: String, val after: String)
+
+    private val routeTableKey = "getx_template.routeTable"
+
+    override fun getActionUpdateThread(): ActionUpdateThread = ActionUpdateThread.BGT
 
     override fun update(event: AnActionEvent) {
         event.presentation.isEnabledAndVisible =
@@ -41,7 +55,9 @@ class NewGetXAction : AnAction() {
             return
         }
 
-        NewGetXView(object : GetXListener {
+        val routeTable = PropertiesComponent.getInstance(project)
+            .getValue(routeTableKey, "lib/app/routes/app_pages.dart")
+        NewGetXView(routeTable, object : GetXListener {
             override fun onSave(view: NewGetXView): Boolean {
                 return save(project, targetDirectory, view)
             }
@@ -74,10 +90,27 @@ class NewGetXAction : AnAction() {
             return false
         }
 
-        if (!writeGeneratedFiles(project, targetDirectory, generatedFiles)) {
+        val routeEdit = try {
+            if (options.templateKind == TemplateKind.PAGE && view.registerRouteBox.isSelected) {
+                prepareRouteEdit(targetDirectory, moduleName, view, generatedFiles)
+            } else {
+                null
+            }
+        } catch (exception: IllegalArgumentException) {
+            Messages.showErrorDialog(project, exception.message ?: "Invalid route configuration.", "GetX")
+            return false
+        } catch (exception: IOException) {
+            Messages.showErrorDialog(project, "Unable to read route constants: ${exception.message}", "GetX")
             return false
         }
 
+        if (!writeGeneratedFiles(project, targetDirectory, generatedFiles, routeEdit)) {
+            return false
+        }
+
+        if (routeEdit != null) {
+            PropertiesComponent.getInstance(project).setValue(routeTableKey, view.routeTableField.text.trim())
+        }
         persistOptions(options)
         return true
     }
@@ -141,10 +174,67 @@ class NewGetXAction : AnAction() {
         data.templateCustom.selected = options.templateKind == TemplateKind.CUSTOM
     }
 
+    private fun prepareRouteEdit(
+        targetDirectory: VirtualFile,
+        moduleName: String,
+        view: NewGetXView,
+        generatedFiles: List<GeneratedFile>,
+    ): RouteEdit {
+        val packageRoot = generateSequence(targetDirectory) { it.parent }
+            .firstOrNull { it.findChild("pubspec.yaml")?.isDirectory == false }
+        requireNotNull(packageRoot) { "Select a directory inside a Flutter package." }
+
+        val routeTable = view.routeTableField.text.trim().replace('\\', '/')
+        require(routeTable.startsWith("lib/") && routeTable.endsWith(".dart") &&
+            routeTable.split('/').none { it.isEmpty() || it == "." || it == ".." }) {
+            "Enter a Dart route table path under lib/, relative to pubspec.yaml."
+        }
+        val file = packageRoot.findFileByRelativePath(routeTable)
+        require(file != null && !file.isDirectory && file.isWritable) {
+            "Route table does not exist or is read-only: $routeTable"
+        }
+        val document = FileDocumentManager.getInstance().getDocument(file)
+        require(document != null && document.isWritable) { "Cannot edit route table: $routeTable" }
+
+        val (page, binding) = generatedFiles.filter { it.dartClassName != null }
+            .let { it.first() to it.getOrNull(1) }
+        val route = view.routePathField.text.trim().ifEmpty {
+            "/${DartNameUtils.toSnakeCase(moduleName).replace('_', '-')}"
+        }
+        val before = document.text
+        val routeDirectory = Path.of(file.parent.path)
+        val targetPath = Path.of(targetDirectory.path)
+        val libPath = Path.of(packageRoot.path).resolve("lib")
+        require(targetPath.startsWith(libPath)) { "Generate the page inside the same package's lib/ directory." }
+        val after = GetXRouteRegistration.insert(
+            before,
+            route,
+            page,
+            binding,
+            readPart = { uri -> readRoutePart(file, uri) },
+        ) { generated ->
+            routeDirectory.relativize(targetPath.resolve(generated.relativePath))
+                .joinToString("/") { it.toString() }
+        }
+        return RouteEdit(document, before, after)
+    }
+
+    private fun readRoutePart(file: VirtualFile, uri: String): String? {
+        val path = try {
+            URI(uri)
+        } catch (_: URISyntaxException) {
+            return null
+        }
+        if (path.isAbsolute || path.authority != null || path.path.startsWith('/')) return null
+        val part = file.parent.findFileByRelativePath(path.path)?.takeUnless { it.isDirectory } ?: return null
+        return FileDocumentManager.getInstance().getDocument(part)?.text ?: VfsUtilCore.loadText(part)
+    }
+
     private fun writeGeneratedFiles(
         project: Project,
         targetDirectory: VirtualFile,
         generatedFiles: List<GeneratedFile>,
+        routeEdit: RouteEdit?,
     ): Boolean {
         val conflicts = generatedFiles
             .mapNotNull { file ->
@@ -163,11 +253,27 @@ class NewGetXAction : AnAction() {
 
         var failure: Exception? = null
         WriteCommandAction.runWriteCommandAction(project) {
+            val created = mutableListOf<VirtualFile>()
+            var applyingRoute = false
             try {
+                if (routeEdit != null && routeEdit.document.text != routeEdit.before) {
+                    throw IOException("The route table changed. Retry after reviewing the updated table.")
+                }
                 generatedFiles.forEach { file ->
-                    writeFile(targetDirectory, file)
+                    writeFile(targetDirectory, file, created)
+                }
+                if (routeEdit != null) {
+                    applyingRoute = true
+                    routeEdit.document.setText(routeEdit.after)
                 }
             } catch (exception: Exception) {
+                if (applyingRoute && routeEdit != null && routeEdit.document.text != routeEdit.before) {
+                    runCatching { routeEdit.document.setText(routeEdit.before) }
+                        .onFailure { exception.addSuppressed(it) }
+                }
+                created.asReversed().forEach { file ->
+                    runCatching { file.delete(this) }.onFailure { exception.addSuppressed(it) }
+                }
                 failure = exception
             }
         }
@@ -176,7 +282,8 @@ class NewGetXAction : AnAction() {
         if (writeFailure != null) {
             Messages.showErrorDialog(
                 project,
-                "Unable to create GetX files: ${writeFailure.message ?: "unknown error"}",
+                "Unable to create GetX files: ${writeFailure.message ?: "unknown error"}" +
+                    writeFailure.suppressed.joinToString("") { "\nRollback failed: ${it.message}" },
                 "GetX",
             )
             return false
@@ -186,7 +293,11 @@ class NewGetXAction : AnAction() {
         return true
     }
 
-    private fun writeFile(targetDirectory: VirtualFile, generatedFile: GeneratedFile) {
+    private fun writeFile(
+        targetDirectory: VirtualFile,
+        generatedFile: GeneratedFile,
+        created: MutableList<VirtualFile>,
+    ) {
         val parts = generatedFile.relativePath.split('/')
         val fileName = parts.last()
         var directory = targetDirectory
@@ -194,7 +305,7 @@ class NewGetXAction : AnAction() {
         parts.dropLast(1).forEach { part ->
             val existing = directory.findChild(part)
             directory = when {
-                existing == null -> directory.createChildDirectory(this, part)
+                existing == null -> directory.createChildDirectory(this, part).also { created.add(it) }
                 existing.isDirectory -> existing
                 else -> throw IOException("Path component is not a directory: $part")
             }
@@ -204,7 +315,7 @@ class NewGetXAction : AnAction() {
             throw IOException("File was created while generation was in progress: $fileName")
         }
 
-        directory.createChildData(this, fileName)
+        directory.createChildData(this, fileName).also { created.add(it) }
             .setBinaryContent(generatedFile.content.toByteArray(StandardCharsets.UTF_8))
     }
 
